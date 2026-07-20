@@ -18,13 +18,8 @@ party_types 是可选的向后兼容字段。提供后，会删除模板中不�
 信息表格行：自然人只保留自然人行，法人/非法人组织只保留法人行；第三人
 为“无”时，删除第三人的两类信息行。
 
-设计决定（有意为之，非缺陷）：
-- 缺失的文本值渲染为空串、未选中的勾选渲染为 □——支持"分步部分填充"，
-  填充完整性由下游自检（build_selfcheck）与端到端测试断言"输出无残留 {{"来保证，
-  本引擎不因缺值而报错。
-- 替换发生的段落：合并文本写入首个 run、清空其余 run，会丢失段内细分格式。
-  占位符应置于格式中性的填空区；勿在"加粗标签 + 占位符"同段内放 token。
-- checked_mark 可在 values 中覆盖默认勾选符号 ☑。
+缺失文本渲染为空、未选勾选渲染为 □，支持分步填充；调用方负责完整性核对。
+替换会合并段内 run，模板占位符应置于格式中性的填空区。
 """
 import re
 
@@ -102,11 +97,20 @@ def _sync_party_addresses(values):
         # 地址均有值时绝不覆盖，保留已经收集到的不同信息。
         prefix = f"{party}.法人."
         residence = f"{prefix}住所地"
-        registration = f"{prefix}注册地 / 登记地"
+        registration_keys = (
+            f"{prefix}注册地 / 登记地",
+            f"{prefix}注册地/登记地",
+            f"{prefix}注册地",
+        )
         residence_value = str(text.get(residence, "")).strip()
-        registration_value = str(text.get(registration, "")).strip()
+        registration_value = next(
+            (str(text.get(key, "")).strip() for key in registration_keys
+             if str(text.get(key, "")).strip()),
+            "",
+        )
         if residence_value and not registration_value:
-            text[registration] = residence_value
+            for key in registration_keys:
+                text[key] = residence_value
         elif registration_value and not residence_value:
             text[residence] = registration_value
     return result
